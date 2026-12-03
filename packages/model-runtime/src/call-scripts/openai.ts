@@ -1,6 +1,47 @@
 import type { CallScript } from "@infinite-canvas/shared/models";
 import { createCallScriptSource } from "./template.js";
 
+export const openAiVideoTaskSource = String.raw`// taskId 为空时创建任务；有值时查询一次，应用负责持续查询与恢复。
+function unwrap(payload) {
+    if (taskId && (payload.status === "failed" || payload.status === "cancelled")) {
+        return payload;
+    }
+    if (
+        payload.error ||
+        (payload.code !== undefined && payload.code !== 0 && payload.code !== "0")
+    ) {
+        throw new Error("video request failed", { cause: { data: payload } });
+    }
+    return payload.code !== undefined ? payload.data : payload;
+}
+if (taskId) {
+    const state = unwrap(await utils.http.get("/videos/" + encodeURIComponent(taskId)));
+    if (state.status === "failed" || state.status === "cancelled") {
+        return { status: "failed" };
+    }
+    const url =
+        state.video_url ||
+        state.result_url ||
+        state.url ||
+        state.content?.video_url ||
+        state.content?.url;
+    if (url) {
+        return {
+            status: "completed",
+            result: { url },
+        };
+    }
+    if (state.status === "completed") {
+        return {
+            status: "completed",
+            result: await utils.http.get("/videos/" + encodeURIComponent(taskId) + "/content", {
+                responseType: "blob",
+            }),
+        };
+    }
+    return { status: "pending" };
+}`;
+
 export const openaiScripts: CallScript[] = [
     {
         id: "openai-image",
@@ -173,46 +214,7 @@ return text;`),
         invertInDark: true,
         capability: "video",
         source: createCallScriptSource("video", String.raw`const { model, prompt, images, videos, audios, taskId, options, utils } = params;
-// taskId 为空时创建任务；有值时查询一次，应用负责持续查询与恢复。
-function unwrap(payload) {
-    if (taskId && (payload.status === "failed" || payload.status === "cancelled")) {
-        return payload;
-    }
-    if (
-        payload.error ||
-        (payload.code !== undefined && payload.code !== 0 && payload.code !== "0")
-    ) {
-        throw new Error("video request failed");
-    }
-    return payload.code !== undefined ? payload.data : payload;
-}
-if (taskId) {
-    const state = unwrap(await utils.http.get("/videos/" + encodeURIComponent(taskId)));
-    if (state.status === "failed" || state.status === "cancelled") {
-        return { status: "failed" };
-    }
-    const url =
-        state.video_url ||
-        state.result_url ||
-        state.url ||
-        state.content?.video_url ||
-        state.content?.url;
-    if (url) {
-        return {
-            status: "completed",
-            result: { url },
-        };
-    }
-    if (state.status === "completed") {
-        return {
-            status: "completed",
-            result: await utils.http.get("/videos/" + encodeURIComponent(taskId) + "/content", {
-                responseType: "blob",
-            }),
-        };
-    }
-    return { status: "pending" };
-}
+${openAiVideoTaskSource}
 // 标准 Videos 仅上传一个 input_reference 文件；多素材请选对应协议。
 if (images.length > 1 || videos.length || audios.length) {
     throw new Error("SCRIPT_VIDEO_REFERENCES_UNSUPPORTED");
@@ -238,53 +240,19 @@ return { id: created.id };`),
         invertInDark: true,
         capability: "video",
         source: createCallScriptSource("video", String.raw`const { model, prompt, images, videos, audios, taskId, options, utils } = params;
-// taskId 为空时创建任务；有值时查询一次，应用负责持续查询与恢复。
-function unwrap(payload) {
-    if (taskId && (payload.status === "failed" || payload.status === "cancelled")) {
-        return payload;
-    }
-    if (
-        payload.error ||
-        (payload.code !== undefined && payload.code !== 0 && payload.code !== "0")
-    ) {
-        throw new Error("video request failed");
-    }
-    return payload.code !== undefined ? payload.data : payload;
-}
-if (taskId) {
-    const state = unwrap(await utils.http.get("/videos/" + encodeURIComponent(taskId)));
-    if (state.status === "failed" || state.status === "cancelled") {
-        return { status: "failed" };
-    }
-    const url =
-        state.video_url ||
-        state.result_url ||
-        state.url ||
-        state.content?.video_url ||
-        state.content?.url;
-    if (url) {
-        return {
-            status: "completed",
-            result: { url },
-        };
-    }
-    if (state.status === "completed") {
-        return {
-            status: "completed",
-            result: await utils.http.get("/videos/" + encodeURIComponent(taskId) + "/content", {
-                responseType: "blob",
-            }),
-        };
-    }
-    return { status: "pending" };
-}
+${openAiVideoTaskSource}
 const { seconds, size, resolution, ratio, generateAudio, watermark, mode } = options;
+// ScAI 的 Wan 3.0R 只接受参考素材，单图沿用标准 input_reference。
+const wan = /^wan3\.0-video-[acn]$/i.test(model);
+if (mode === "frames" && images.length > (wan ? 1 : 2)) {
+    throw new Error("SCRIPT_VIDEO_REFERENCES_UNSUPPORTED");
+}
 const form = new FormData();
 for (const [key, value] of Object.entries({
     model,
     prompt,
     seconds,
-    size: size || "1280x720",
+    ...(size ? { size } : {}),
     resolution_name: resolution,
     generate_audio: generateAudio,
     watermark,
@@ -297,6 +265,10 @@ if (ratio && ratio !== "auto") {
 }
 for (let i = 0; i < images.length; i++) {
     const blob = await utils.toBlob(images[i]);
+    if (wan && mode === "frames") {
+        form.append("input_reference", blob, "ref.png");
+        continue;
+    }
     const field = mode === "frames" ? (i === 0 ? "first_frame" : "last_frame") : "image[]";
     form.append(field, blob, "ref.png");
     form.append("images", blob, "ref.png");

@@ -489,6 +489,33 @@ const videoFixtures: VideoFixture[] = [
         ...(id === "openai-video" ? { invalid: { videos: [videoUrl] } } : {}),
     })),
     {
+        id: "grok-new-api-video",
+        create: {
+            name: "New API 接收 Grok 多图 JSON，返回网关任务 ID",
+            input: { model: "grok-imagine-video-1.5", images: ["blob:image", lastImageUrl], options: { mode: "reference" } },
+            steps: [{
+                method: "post", url: root + "/v1/videos", headers: bearer,
+                data: {
+                    model: "grok-imagine-video-1.5",
+                    prompt: "测试提示词",
+                    duration: "6",
+                    aspect_ratio: "16:9",
+                    resolution: "720p",
+                    reference_images: [{ url: imageData }, { url: lastImageUrl }],
+                },
+                response: { id: "task-1", status: "queued" },
+            }],
+            result: { id: "task-1" },
+        },
+        query: { method: "get", url: root + "/v1/videos/task-1", headers: bearer },
+        pending: [{ id: "task-1", status: "in_progress" }],
+        failed: { id: "task-1", status: "failed", error: { message: "模拟服务错误" } },
+        completed: { id: "task-1", status: "completed" },
+        downloads: [{ method: "get", url: root + "/v1/videos/task-1/content", headers: bearer, responseType: "blob", response: videoBlob }],
+        result: videoBlob,
+        invalid: { images: [imageUrl, lastImageUrl] },
+    },
+    {
         id: "gemini-video",
         taskId: "models/test-model/operations/task-1",
         create: {
@@ -711,6 +738,44 @@ for (const video of videoFixtures) {
 }
 
 const wan = fixtures.find((fixture) => fixture.id === "wan-video")!;
+const scaiWan = fixtures.find((fixture) => fixture.id === "openai-multimodal-video")!;
+scaiWan.cases.push({
+    name: "扩展协议自动比例保留分辨率档位并省略像素尺寸",
+    input: { options: { size: null, ratio: "auto", resolution: "1080p" } },
+    steps: [{
+        method: "post", url: root + "/v1/videos", headers: bearer,
+        data: [
+            ["model", "test-model"], ["prompt", "测试提示词"], ["seconds", "6"],
+            ["resolution_name", "1080p"], ["generate_audio", "true"], ["watermark", "false"], ["mode", "frames"],
+        ],
+        response: { id: "task-1", status: "queued" },
+    }],
+    result: { id: "task-1" },
+}, {
+    name: "扩展协议拒绝重复尾帧",
+    input: { images: [imageUrl, lastImageUrl, imageData] },
+    steps: [],
+    error: /SCRIPT_VIDEO_REFERENCES_UNSUPPORTED/,
+});
+scaiWan.cases.push({
+    name: "ScAI Wan 单图使用 input_reference，避免添加首尾帧字段",
+    input: { model: "wan3.0-video-c", images: [imageUrl] },
+    steps: [{
+        method: "post", url: root + "/v1/videos", headers: bearer,
+        data: [
+            ["model", "wan3.0-video-c"], ["prompt", "测试提示词"], ["seconds", "6"], ["size", "1280x720"],
+            ["resolution_name", "720p"], ["generate_audio", "true"], ["watermark", "false"], ["mode", "frames"], ["ratio", "16:9"],
+            ["input_reference", { name: "ref.png", type: "image/png", text: "image" }],
+        ],
+        response: { id: "task-1", status: "queued" },
+    }],
+    result: { id: "task-1" },
+}, {
+    name: "ScAI Wan 首尾帧组合在提交前报错",
+    input: { model: "wan3.0-video-c", images: [imageUrl, lastImageUrl] },
+    steps: [],
+    error: /SCRIPT_VIDEO_REFERENCES_UNSUPPORTED/,
+});
 const wanModes = [
     {
         model: "wan2.6-i2v", images: [imageUrl], audios: [audioUrl], service: "video-generation",

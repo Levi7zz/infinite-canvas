@@ -1,7 +1,59 @@
 import type { CallScript } from "@infinite-canvas/shared/models";
+import { openAiVideoTaskSource } from "./openai.js";
 import { createCallScriptSource } from "./template.js";
 
+const grok2apiVideoRequest = String.raw`// 尾帧和音视频文件参考不受支持，不丢弃素材或改为其他用途。
+if (
+    videos.length ||
+    audios.length ||
+    (options.mode === "frames" && images.length > 1)
+) {
+    throw new Error("SCRIPT_VIDEO_REFERENCES_UNSUPPORTED");
+}
+// duration 接受整数字符串；声音、水印、尾帧等未支持字段不能提交。
+const data = {
+    model,
+    prompt,
+    duration: options.seconds,
+    aspect_ratio: options.ratio,
+    resolution: options.resolution,
+};
+const references = [];
+for (const source of images) {
+    references.push({
+        url: source.startsWith("blob:") ? await utils.toDataUrl(source) : source,
+    });
+}
+if (references.length) {
+    if (options.mode === "reference") {
+        data.reference_images = references;
+    } else {
+        data.image = references[0];
+    }
+}`;
+
+const grokNewApiVideoScript: CallScript = {
+    id: "grok-new-api-video",
+    name: "Grok 协议视频（New API）",
+    description: "POST /v1/videos\n适用于 New API 的 Grok 视频任务插件，支持文生、单张首帧和多图参考。",
+    logo: "/icons/grok.svg",
+    invertInDark: true,
+    capability: "video",
+    source: createCallScriptSource("video", String.raw`const { model, prompt, images, videos, audios, taskId, options, utils } = params;
+${openAiVideoTaskSource}
+${grok2apiVideoRequest}
+if (data.aspect_ratio === "auto") {
+    delete data.aspect_ratio;
+}
+const created = unwrap(await utils.http.post("/videos", data));
+if (!created?.id) {
+    throw new Error("video request failed");
+}
+return { id: created.id };`),
+};
+
 export const grok2apiScripts: CallScript[] = [
+    grokNewApiVideoScript,
     {
         id: "grok2api-video",
         name: "Grok2API 协议视频",
@@ -36,35 +88,7 @@ if (taskId) {
     }
     return { status: "failed" };
 }
-// 尾帧和音视频文件参考不受支持，不丢弃素材或改为其他用途。
-if (
-    videos.length ||
-    audios.length ||
-    (options.mode === "frames" && images.length > 1)
-) {
-    throw new Error("SCRIPT_VIDEO_REFERENCES_UNSUPPORTED");
-}
-// duration 接受整数字符串；声音、水印、尾帧等未支持字段不能提交。
-const data = {
-    model,
-    prompt,
-    duration: options.seconds,
-    aspect_ratio: options.ratio,
-    resolution: options.resolution,
-};
-const references = [];
-for (const source of images) {
-    references.push({
-        url: source.startsWith("blob:") ? await utils.toDataUrl(source) : source,
-    });
-}
-if (references.length) {
-    if (options.mode === "reference") {
-        data.reference_images = references;
-    } else {
-        data.image = references[0];
-    }
-}
+${grok2apiVideoRequest}
 const created = await utils.http.post("/videos/generations", data);
 if (created.error || !created.request_id) {
     throw new Error("video request failed");
