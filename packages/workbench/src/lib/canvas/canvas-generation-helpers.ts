@@ -75,13 +75,13 @@ export function hasResumableVideoTask(projectId: string, node: ReadonlyCanvasNod
     return !localMode && !!task && !task.paused && isWebVideoTaskOwner(projectId, node, task);
 }
 
-export function resetWebVideoSubmission(node: CanvasNodeData): CanvasNodeData {
+export function resetWebVideoSubmission(node: CanvasNodeData, errorDetails?: string): CanvasNodeData {
     if (!node.metadata?.webVideoSubmissionId) return node;
     const metadata = { ...node.metadata };
     delete metadata.webVideoSubmissionId;
     if (node.type === CanvasNodeType.Video && !metadata.webVideoTask) {
         metadata.status = "error";
-        metadata.errorDetails = "未取得视频任务编号，请先核对已提交的生成，再决定是否重新生成。";
+        metadata.errorDetails = errorDetails ?? "未取得视频任务编号，请先核对已提交的生成，再决定是否重新生成。";
     }
     return { ...node, metadata };
 }

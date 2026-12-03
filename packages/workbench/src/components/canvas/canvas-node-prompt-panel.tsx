@@ -22,7 +22,8 @@ import { type CanvasGenerationMode, type CanvasNodeData } from "@infinite-canvas
 import type { CanvasNodeContext, ReadonlyCanvasNode } from "@infinite-canvas/plugin-sdk";
 import { canvasApply, nodeGenerate, nodeStop } from "@infinite-canvas/plugin-sdk/builtin";
 import { hostActions } from "@workbench/lib/canvas/host-actions";
-import { getPluginErrorMessage } from "@infinite-canvas/shared/plugins";
+import { getPluginErrorMessage, PluginError } from "@infinite-canvas/shared/plugins";
+import { ModelExecutionError } from "@infinite-canvas/shared/model-http";
 import { buildNodeMentionReferences } from "@workbench/lib/canvas/canvas-resource-references";
 import { applyNodeConfigPatch } from "@workbench/lib/canvas/canvas-node-factory";
 import { isNodeGenerationStopped } from "@workbench/lib/canvas/confirm-node-stop";
@@ -82,7 +83,12 @@ export function CanvasNodePromptPanel({ ctx, mode, onImageSettingsOpenChange }: 
         const text = prompt;
         if ((!text && !canUseReferences) || isRunning) return;
         void ctx.commands.execute(nodeGenerate, { nodeId: node.id, mode, prompt: text }, { scope: ctx.scope }).catch((error) => {
-            if (!isNodeGenerationStopped(error)) report(error);
+            if (isNodeGenerationStopped(error)) return;
+            if (mode === "video" && error instanceof PluginError && error.code === "PLUGIN_OPERATION_FAILED" && error.cause instanceof ModelExecutionError) {
+                if (!ctx.scope.signal.aborted) toast.error(error.cause.message, workbenchMessageOptions.error);
+                return;
+            }
+            report(error);
         });
     };
 
