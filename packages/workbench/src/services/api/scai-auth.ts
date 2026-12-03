@@ -9,10 +9,11 @@ type ApiEnvelope<T> = {
     data?: T;
 };
 
-type NewApiStatus = {
+export type NewApiStatus = {
     password_login_enabled?: boolean;
     password_login_encryption_enabled?: boolean;
     turnstile_check?: boolean;
+    turnstile_site_key?: string;
 };
 
 type LoginBundle = {
@@ -74,8 +75,12 @@ async function requestNewApi<T>(path: string, init: RequestInit = {}, accessToke
     return payload;
 }
 
-function readStatus(payload: ApiEnvelope<NewApiStatus>) {
-    return payload.data || {};
+export async function fetchNewApiLoginStatus(signal: AbortSignal) {
+    const { data } = await requestNewApi<NewApiStatus>("/api/status", { signal });
+    if (!data) throw new Error("无法读取 ScAI 登录配置，请重试");
+    if (data.password_login_enabled === false) throw new Error("ScAI 已关闭账号密码登录");
+    if (data.turnstile_check && !data.turnstile_site_key) throw new Error("ScAI 人机验证配置不可用，请重试");
+    return data;
 }
 
 async function encryptPassword(password: string, publicKeyPem: string) {
@@ -88,11 +93,8 @@ async function encryptPassword(password: string, publicKeyPem: string) {
     return btoa(String.fromCharCode(...new Uint8Array(encrypted)));
 }
 
-export async function loginNewApi(username: string, password: string): Promise<NewApiLoginResult> {
-    const status = readStatus(await requestNewApi<NewApiStatus>("/api/status"));
-    if (status.password_login_enabled === false) throw new Error("ScAI 已关闭账号密码登录");
-    if (status.turnstile_check) throw new Error("当前启用了人机验证，请先在 ScAI 登录页面完成验证");
-
+export async function loginNewApi(username: string, password: string, status: NewApiStatus, turnstileToken: string): Promise<NewApiLoginResult> {
+    if (status.turnstile_check && !turnstileToken) throw new Error("请先完成人机验证");
     let body: Record<string, string> = { username, password };
     if (status.password_login_encryption_enabled) {
         const keyPayload = await requestNewApi<{ enabled?: boolean; kid?: string; public_key?: string }>("/api/user/login/encryption-key");
@@ -101,7 +103,8 @@ export async function loginNewApi(username: string, password: string): Promise<N
         body = { username, password_encrypted: await encryptPassword(password, key.public_key), encryption_key_id: key.kid };
     }
 
-    const payload = await requestNewApi<LoginBundle | { require_verification?: boolean; flow_token?: string; methods?: NewApiVerificationMethod[] }>("/api/user/login?turnstile=", {
+    const query = new URLSearchParams({ turnstile: turnstileToken });
+    const payload = await requestNewApi<LoginBundle | { require_verification?: boolean; flow_token?: string; methods?: NewApiVerificationMethod[] }>(`/api/user/login?${query}`, {
         method: "POST",
         body: JSON.stringify(body),
     });

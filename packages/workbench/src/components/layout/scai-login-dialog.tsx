@@ -7,9 +7,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@infinite-canvas/plugin-sdk/ui/input";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
 import { SCAI_ENABLED } from "@workbench/constant/scai";
-import { loginNewApi, logoutNewApi, PasskeyVerificationCancelled, provisionCanvasKey, verifyNewApiLogin, verifyNewApiPasskey, type NewApiLoginResult } from "@workbench/services/api/scai-auth";
+import { fetchNewApiLoginStatus, loginNewApi, logoutNewApi, PasskeyVerificationCancelled, provisionCanvasKey, verifyNewApiLogin, verifyNewApiPasskey, type NewApiLoginResult, type NewApiStatus } from "@workbench/services/api/scai-auth";
 import { configureScaiChannel } from "@workbench/services/api/scai-models";
 import { useConfigStore } from "@workbench/stores/use-config-store";
+import { ScaiTurnstile } from "./scai-turnstile";
 
 type Verification = Extract<NewApiLoginResult, { kind: "verification" }>;
 type Method = "2fa" | "passkey";
@@ -32,6 +33,11 @@ export function ScaiLoginDialog() {
 }
 
 function ScaiLoginForm({ backToSettings }: { backToSettings: boolean }) {
+    const [status, setStatus] = useState<NewApiStatus | null>(null);
+    const [statusError, setStatusError] = useState("");
+    const [statusAttempt, setStatusAttempt] = useState(0);
+    const [turnstileToken, setTurnstileToken] = useState("");
+    const [challengeAttempt, setChallengeAttempt] = useState(0);
     const [verification, setVerification] = useState<Verification | null>(null);
     const [method, setMethod] = useState<Method>("2fa");
     const [alternatives, setAlternatives] = useState<string[]>([]);
@@ -40,6 +46,25 @@ function ScaiLoginForm({ backToSettings }: { backToSettings: boolean }) {
     const [busy, setBusy] = useState(false);
     const working = useRef(false);
     const returnFocus = useRef<HTMLElement | null>(null);
+    const siteKey = status?.turnstile_check ? status.turnstile_site_key : undefined;
+    const canSubmitPassword = Boolean(status && (!siteKey || turnstileToken));
+    useEffect(() => {
+        const controller = new AbortController();
+        void fetchNewApiLoginStatus(controller.signal).then((result) => {
+            if (!controller.signal.aborted) setStatus(result);
+        }).catch((reason: unknown) => {
+            if (controller.signal.aborted) return;
+            const message = reason instanceof Error ? reason.message : "";
+            setStatusError(/\p{Script=Han}/u.test(message) ? message : "无法读取 ScAI 登录配置，请重试");
+        });
+        return () => controller.abort();
+    }, [statusAttempt]);
+
+    const reloadStatus = () => {
+        setStatus(null);
+        setStatusError("");
+        setStatusAttempt((value) => value + 1);
+    };
     const close = () => useConfigStore.setState({ isScaiLoginOpen: false });
     const returnToPassword = () => {
         setVerification(null);
@@ -52,6 +77,7 @@ function ScaiLoginForm({ backToSettings }: { backToSettings: boolean }) {
     const submit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         if (working.current) return;
+        if (!verification && (!status || !canSubmitPassword)) return;
         const form = event.currentTarget;
         const values = new FormData(form);
         working.current = true;
@@ -65,12 +91,15 @@ function ScaiLoginForm({ backToSettings }: { backToSettings: boolean }) {
                 result = method === "passkey"
                     ? await verifyNewApiPasskey(pending.flowToken, rpId || undefined)
                     : await verifyNewApiLogin(pending.flowToken, String(values.get("code") ?? "").trim());
-            } else {
+            } else if (status) {
                 const username = String(values.get("username") ?? "").trim();
                 const password = String(values.get("password") ?? "");
                 if (!username || !password) throw new Error("请填写 ScAI 账号和密码");
                 form.reset();
-                result = await loginNewApi(username, password);
+                setTurnstileToken("");
+                result = await loginNewApi(username, password, status, turnstileToken);
+            } else {
+                return;
             }
             if (result.kind === "verification") {
                 const supports = (item: Method) => result.methods.some((candidate) => candidate.method === item && candidate.available !== false);
@@ -88,13 +117,19 @@ function ScaiLoginForm({ backToSettings }: { backToSettings: boolean }) {
             toast.success("ScAI 已配置", workbenchMessageOptions.success);
             close();
         } catch (reason) {
+            if (!verification && siteKey) setChallengeAttempt((value) => value + 1);
             if (reason instanceof PasskeyVerificationCancelled) {
                 setAlternatives(reason.alternativeRpIds);
                 setRpId(reason.alternativeRpIds[0] || "");
                 setError("Passkey 验证已取消或超时，可以重试。");
             } else {
                 const message = reason instanceof Error ? reason.message.replaceAll("New API", "ScAI") : "";
-                setError(/\p{Script=Han}/u.test(message) ? message : fallbackError);
+                if (!verification && /turnstile/i.test(message)) {
+                    reloadStatus();
+                    setError("人机验证未通过，请重新验证后登录");
+                } else {
+                    setError(/\p{Script=Han}/u.test(message) ? message : fallbackError);
+                }
             }
         } finally {
             working.current = false;
@@ -119,6 +154,12 @@ function ScaiLoginForm({ backToSettings }: { backToSettings: boolean }) {
                 {!verification ? <fieldset disabled={busy} className="grid gap-3">
                     <label className="grid gap-1.5 text-sm">ScAI 账号<Input name="username" autoComplete="username" required /></label>
                     <label className="grid gap-1.5 text-sm">密码<Input name="password" type="password" autoComplete="current-password" required /></label>
+                    {siteKey ? <ScaiTurnstile key={challengeAttempt} siteKey={siteKey} disabled={busy} onToken={setTurnstileToken} /> : null}
+                    {!status && !statusError ? <p role="status" className="text-sm text-muted-foreground">正在读取 ScAI 登录配置…</p> : null}
+                    {statusError ? <div className="flex flex-wrap items-center gap-2">
+                        <p role="alert" className="text-sm text-destructive">{statusError}</p>
+                        <Button type="button" size="sm" variant="outline" onClick={reloadStatus}>重新加载</Button>
+                    </div> : null}
                 </fieldset> : <>
                     {canUse("2fa") && canUse("passkey") ? <div className="flex flex-wrap gap-2">
                         <Button type="button" variant={method === "passkey" ? "default" : "outline"} size="sm" disabled={busy} aria-pressed={method === "passkey"} onClick={() => { setMethod("passkey"); setError(""); }}>Passkey</Button>
@@ -136,7 +177,7 @@ function ScaiLoginForm({ backToSettings }: { backToSettings: boolean }) {
                 <DialogFooter>
                     {verification ? <Button type="button" variant="ghost" disabled={busy} onClick={returnToPassword}>返回登录</Button>
                         : <Button type="button" variant="ghost" disabled={busy} onClick={close}>{backToSettings ? "返回设置" : "稍后配置"}</Button>}
-                    <Button type="submit" disabled={busy}>
+                    <Button type="submit" disabled={busy || (!verification && !canSubmitPassword)}>
                         {verification && method === "passkey" ? <KeyRound className="size-4" /> : null}
                         {busy ? "处理中…" : !verification ? "登录配置" : method === "passkey" ? "验证 Passkey" : "验证并配置"}
                     </Button>
