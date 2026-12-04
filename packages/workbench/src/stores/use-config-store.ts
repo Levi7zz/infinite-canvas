@@ -7,7 +7,7 @@ import { toast } from "sonner";
 
 import { createSettingsWriter } from "@workbench/utils/settings-writer";
 import { channels } from "@workbench/services/channels/runtime";
-import { SCAI_ENABLED } from "@workbench/constant/scai";
+import { SCAI_CHANNEL_ID, SCAI_ENABLED, SCAI_GROUP_ID, SCAI_GROUP_NAME } from "@workbench/constant/scai";
 import { network } from "@workbench/services/network/runtime";
 import { defaultCallScriptId } from "@workbench/lib/model-utils";
 import { defaultGenerationOptions, normalizeGenerationOptions, type GenerationOptions } from "@workbench/lib/generation-options";
@@ -215,7 +215,10 @@ export function createModelGroup({ id = nanoid(), name = "新分组", apiKey = "
 }
 
 export function createModelChannel({ id = nanoid(), name = "新渠道", baseUrl = "", groups = [] }: Partial<ModelChannel> = {}): ModelChannel {
-    return { id, name, baseUrl, groups: groups.map(createModelGroup) };
+    return {
+        id, name, baseUrl,
+        groups: groups.map((group) => createModelGroup(id === SCAI_CHANNEL_ID && group.id === SCAI_GROUP_ID ? { ...group, name: SCAI_GROUP_NAME } : group)),
+    };
 }
 
 export function encodeGroupModel(groupId: string, model: string) {

@@ -1,6 +1,4 @@
-import { SCAI_IMAGE_GROUP, SCAI_PROXY_PATH, SCAI_VIDEO_GROUP } from "@workbench/constant/scai";
-
-const CANVAS_TOKEN_NAME = "无限画布";
+import { SCAI_GROUP_NAME, SCAI_IMAGE_GROUP, SCAI_PROXY_PATH, SCAI_VIDEO_GROUP } from "@workbench/constant/scai";
 
 type ApiEnvelope<T> = {
     success?: boolean;
@@ -255,7 +253,7 @@ async function canvasAutoGroups(accessToken: string) {
 
 function selectCanvasToken(tokens: NewApiToken[]) {
     return tokens
-        .filter((token) => token.name === CANVAS_TOKEN_NAME && token.group === "auto" && token.id && (token.status === undefined || token.status === 1))
+        .filter((token) => token.name === SCAI_GROUP_NAME && token.group === "auto" && token.id && (token.status === undefined || token.status === 1))
         .sort((a, b) => (b.created_time || 0) - (a.created_time || 0))[0];
 }
 
@@ -266,7 +264,7 @@ export async function provisionCanvasKey(accessToken: string) {
         await requestNewApi("/api/token/", {
             method: "POST",
             body: JSON.stringify({
-                name: CANVAS_TOKEN_NAME,
+                name: SCAI_GROUP_NAME,
                 expired_time: -1,
                 remain_quota: 0,
                 unlimited_quota: true,
@@ -281,7 +279,7 @@ export async function provisionCanvasKey(accessToken: string) {
             method: "PUT",
             body: JSON.stringify({
                 id: token.id,
-                name: token.name || CANVAS_TOKEN_NAME,
+                name: token.name || SCAI_GROUP_NAME,
                 status: token.status ?? 1,
                 expired_time: token.expired_time ?? -1,
                 remain_quota: token.remain_quota ?? 0,

@@ -3,6 +3,7 @@ import type { ChannelModel, ModelChannel, ModelGroup, ModelListFormat } from "@i
 import { ModelExecutionError, modelErrorMessages } from "@infinite-canvas/shared/model-http";
 import { StorageError } from "@infinite-canvas/shared/storage-data";
 import { modelCapabilityLabels } from "@workbench/constant/labels";
+import { SCAI_CHANNEL_ID, SCAI_GROUP_ID } from "@workbench/constant/scai";
 import { Button as SettingsButton } from "@infinite-canvas/plugin-sdk/ui/button";
 import { Input as SettingsInput } from "@infinite-canvas/plugin-sdk/ui/input";
 import { ChevronRight, CircleAlert, CircleX, CodeXml, LoaderCircle, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
@@ -40,6 +41,7 @@ export function ChannelEditorPanel({ channel, groupId, onChange }: { channel: Mo
     const request = useRef<AbortController | null>(null);
     const [callTarget, setCallTarget] = useState<{ model: ChannelModel; trigger: HTMLButtonElement } | null>(null);
     const group = channel.groups.find((item) => item.id === groupId);
+    const isScaiGroup = channel.id === SCAI_CHANNEL_ID && groupId === SCAI_GROUP_ID;
     const keyInputId = useId();
     const [keyDraft, setKeyDraft] = useState<string>();
     const visibleModels = group?.models.filter((model) => model.name.toLowerCase().includes(search.toLowerCase()));
@@ -149,7 +151,7 @@ export function ChannelEditorPanel({ channel, groupId, onChange }: { channel: Mo
                             <div className="channel-connection settings-network generation-workspace-controls grid min-w-0 shrink-0 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
                                 <label className="grid min-w-0 gap-1.5 text-xs font-medium">
                                     <span className="flex h-6 items-center">分组名称</span>
-                                    <SettingsInput className="settings-network-field text-sm! font-normal!" value={group.name} onChange={(event) => patchGroup({ name: event.target.value })} placeholder="例如：个人账号、团队账号" />
+                                    <SettingsInput className="settings-network-field text-sm! font-normal!" value={group.name} readOnly={isScaiGroup} onChange={(event) => patchGroup({ name: event.target.value })} placeholder="例如：个人账号、团队账号" />
                                 </label>
                                 {keyField}
                             </div>

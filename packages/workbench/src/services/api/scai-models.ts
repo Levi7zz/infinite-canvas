@@ -1,5 +1,5 @@
 import type { ChannelModel, ModelChannel, ModelGroup } from "@infinite-canvas/shared/channels";
-import { SCAI_BASE_URL, SCAI_CHANNEL_ID, SCAI_GROUP_ID, SCAI_IMAGE_GROUP, SCAI_PROXY_PATH, SCAI_VIDEO_GROUP } from "@workbench/constant/scai";
+import { SCAI_BASE_URL, SCAI_CHANNEL_ID, SCAI_GROUP_ID, SCAI_GROUP_NAME, SCAI_IMAGE_GROUP, SCAI_PROXY_PATH, SCAI_VIDEO_GROUP } from "@workbench/constant/scai";
 import { defaultCallScriptId, guessCapability } from "@workbench/lib/model-utils";
 import { channels } from "@workbench/services/channels/runtime";
 import { channelWrites, createModelChannel, createModelGroup, encodeGroupModel, modelCapabilityOf, updateChannels, useConfigStore } from "@workbench/stores/use-config-store";
@@ -58,7 +58,7 @@ export async function configureScaiChannel(apiKey: string) {
     const current = selectScaiChannel();
     const channel = createModelChannel({ id: SCAI_CHANNEL_ID, name: "ScAI", baseUrl: SCAI_BASE_URL });
     const existing = current?.groups.find((item) => item.id === SCAI_GROUP_ID && item.apiKey === apiKey);
-    const group = createModelGroup({ ...existing, id: SCAI_GROUP_ID, name: "生图和视频", apiKey, hasApiKey: true });
+    const group = createModelGroup({ ...existing, id: SCAI_GROUP_ID, name: SCAI_GROUP_NAME, apiKey, hasApiKey: true });
     const syncedModels = await listScaiModels(channel, group);
     const previousModels = new Map(group.models.map((model) => [model.name, model]));
     const models = syncedModels.map((model) => retainScaiModelSettings(model, previousModels.get(model.name)));
