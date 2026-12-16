@@ -34,17 +34,18 @@ async function listScaiModels(channel: ModelChannel, group: ModelGroup, signal?:
         const entry = catalog.get(name);
         const upstreamGroups = entry?.enable_groups ?? [];
         const endpoints = entry?.supported_endpoint_types ?? [];
-        const capability = /^(?:magi-2-[abc]$|seedance-2-|wan3\.0-video-|minimax-h3-)/i.test(name) || /grok.*video/i.test(name) || endpoints.includes("openai-video") ? "video"
-            : /grok.*image/i.test(name) || endpoints.includes("image-generation") ? "image"
+        const recognizedName = name.replace(/^\[(?:秒|次)\]/, "");
+        const capability = /^(?:magi-2(?:-[abc])?$|seedance-2-|wan3\.0-video(?:-|$)|minimax-h3(?:-|$))/i.test(recognizedName) || /grok.*video/i.test(recognizedName) || endpoints.includes("openai-video") ? "video"
+            : /grok.*image/i.test(recognizedName) || endpoints.includes("image-generation") ? "image"
             : upstreamGroups.some((item) => SCAI_VIDEO_GROUP.test(item)) ? "video"
             : upstreamGroups.some((item) => SCAI_IMAGE_GROUP.test(item)) ? "image"
             : current?.capability === "image" || current?.capability === "video" ? current.capability
-            : /^minimax-h[\d.]+(?:-|$)/i.test(name) ? "video" : guessCapability(name);
+            : /^minimax-h[\d.]+(?:-|$)/i.test(recognizedName) ? "video" : guessCapability(recognizedName);
         if (capability !== "image" && capability !== "video") return [];
-        const script = defaultCallScriptId(name, capability);
+        const script = defaultCallScriptId(recognizedName, capability);
         const scriptId = script === "grok-video-generations" ? "grok-new-api-video"
             : capability === "video" ? "openai-multimodal-video"
-            : capability === "image" && /^imagen(?:[-/]|$)/i.test(name) ? "gemini-image" : script;
+            : capability === "image" && /^imagen(?:[-/]|$)/i.test(recognizedName) ? "gemini-image" : script;
         return [{ name, capability, scriptId }];
     });
 }

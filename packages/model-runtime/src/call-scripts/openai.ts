@@ -243,7 +243,7 @@ return { id: created.id };`),
 ${openAiVideoTaskSource}
 const { seconds, size, resolution, ratio, generateAudio, watermark, mode } = options;
 // ScAI 的 Wan 3.0R 只接受参考素材，单图沿用标准 input_reference。
-const wan = /^wan3\.0-video-[acn]$/i.test(model);
+const wan = /^wan3\.0-video(?:-[acn])?$/i.test(model.replace(/^\[(?:秒|次)\]/, ""));
 if (mode === "frames" && images.length > (wan ? 1 : 2)) {
     throw new Error("SCRIPT_VIDEO_REFERENCES_UNSUPPORTED");
 }

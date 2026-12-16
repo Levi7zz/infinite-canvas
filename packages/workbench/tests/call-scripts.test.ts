@@ -757,25 +757,45 @@ scaiWan.cases.push({
     steps: [],
     error: /SCRIPT_VIDEO_REFERENCES_UNSUPPORTED/,
 });
-scaiWan.cases.push({
-    name: "ScAI Wan 单图使用 input_reference，避免添加首尾帧字段",
-    input: { model: "wan3.0-video-c", images: [imageUrl] },
-    steps: [{
-        method: "post", url: root + "/v1/videos", headers: bearer,
-        data: [
-            ["model", "wan3.0-video-c"], ["prompt", "测试提示词"], ["seconds", "6"], ["size", "1280x720"],
-            ["resolution_name", "720p"], ["generate_audio", "true"], ["watermark", "false"], ["mode", "frames"], ["ratio", "16:9"],
-            ["input_reference", { name: "ref.png", type: "image/png", text: "image" }],
-        ],
-        response: { id: "task-1", status: "queued" },
-    }],
-    result: { id: "task-1" },
-}, {
-    name: "ScAI Wan 首尾帧组合在提交前报错",
-    input: { model: "wan3.0-video-c", images: [imageUrl, lastImageUrl] },
-    steps: [],
-    error: /SCRIPT_VIDEO_REFERENCES_UNSUPPORTED/,
-});
+for (const model of ["wan3.0-video", "wan3.0-video-c", "[秒]wan3.0-video", "[次]wan3.0-video"]) {
+    scaiWan.cases.push({
+        name: "ScAI Wan 单图使用 input_reference，模型名保持原样：" + model,
+        input: { model, images: [imageUrl] },
+        steps: [{
+            method: "post", url: root + "/v1/videos", headers: bearer,
+            data: [
+                ["model", model], ["prompt", "测试提示词"], ["seconds", "6"], ["size", "1280x720"],
+                ["resolution_name", "720p"], ["generate_audio", "true"], ["watermark", "false"], ["mode", "frames"], ["ratio", "16:9"],
+                ["input_reference", { name: "ref.png", type: "image/png", text: "image" }],
+            ],
+            response: { id: "task-1", status: "queued" },
+        }],
+        result: { id: "task-1" },
+    });
+}
+for (const model of ["wan3.0-video-c", "[秒]wan3.0-video", "[次]wan3.0-video"]) {
+    scaiWan.cases.push({
+        name: "ScAI Wan 首尾帧组合在提交前报错：" + model,
+        input: { model, images: [imageUrl, lastImageUrl] },
+        steps: [],
+        error: /SCRIPT_VIDEO_REFERENCES_UNSUPPORTED/,
+    });
+}
+for (const [model, resolution] of [["[秒]minimax-h3", "2k"], ["[秒]seedance-2-5", "4k"]] as const) {
+    scaiWan.cases.push({
+        name: "ScAI 原样提交带前缀模型并传输小写分辨率：" + model + " / " + resolution,
+        input: { model, options: { size: null, resolution } },
+        steps: [{
+            method: "post", url: root + "/v1/videos", headers: bearer,
+            data: [
+                ["model", model], ["prompt", "测试提示词"], ["seconds", "6"],
+                ["resolution_name", resolution], ["generate_audio", "true"], ["watermark", "false"], ["mode", "frames"], ["ratio", "16:9"],
+            ],
+            response: { id: "task-1", status: "queued" },
+        }],
+        result: { id: "task-1" },
+    });
+}
 const wanModes = [
     {
         model: "wan2.6-i2v", images: [imageUrl], audios: [audioUrl], service: "video-generation",
