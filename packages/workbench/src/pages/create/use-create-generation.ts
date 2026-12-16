@@ -208,7 +208,7 @@ export function useCreateGeneration(records: RecordsApi, pageSignal: { current: 
             } catch (error) {
                 if (signal.aborted && !received) return false;
                 const pending = Boolean(log.task && !isVideoTaskFailed(error)) || Boolean(log.taskId && (received || isLocalVideoPending(error)));
-                const detail = error instanceof ModelExecutionError ? error.message : "视频生成未完成，请检查生成设置后重试。";
+                const detail = error instanceof ModelExecutionError ? error.message : "暂时无法确认视频是否已提交，请先查看任务和账单，避免重复扣费。";
                 delivery = makeVideoDelivery(log, pending ? { status: "waiting", error: detail } : { status: "failed", error: detail });
             }
             const persisted = await deliverVideo(log, delivery);
@@ -295,7 +295,7 @@ export function useCreateGeneration(records: RecordsApi, pageSignal: { current: 
         } catch (error) {
             if (!pageSignal.current.signal.aborted) {
                 console.error("[create] save video submission", error);
-                records.update(log.id, (current) => current.kind === "video" ? { ...current, status: "failed", error: "生成记录尚未确认，请重新生成。" } : current);
+                records.update(log.id, (current) => current.kind === "video" ? { ...current, status: "failed", error: "生成记录尚未确认，请先核对任务和账单，避免重复扣费。" } : current);
                 toast.error("视频生成记录未能保存，请重新打开页面查看。", workbenchMessageOptions.error);
             }
         } finally {

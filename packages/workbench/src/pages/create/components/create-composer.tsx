@@ -1,3 +1,4 @@
+import { useVideoOffer } from "@workbench/services/api/scai-video-catalog";
 import { BookOpen, FolderPlus, LoaderCircle, Plus, Send, SlidersHorizontal, Square, X } from "lucide-react";
 import { useId, useRef, type ReactNode } from "react";
 import { motion } from "motion/react";
@@ -47,7 +48,8 @@ export function CreateComposer({ type, onTypeChange, prompt, onPromptChange, ref
     // 输入框会在空白页和底部之间换位，按实例区分滑动指示条，避免跨位置飞入。
     const typeIndicatorId = useId();
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
-    const disabled = !prompt || running;
+    const offer = useVideoOffer(config, type === "video" ? config.videoModel || config.model : "");
+    const disabled = !prompt || running || offer?.total === null;
     const summary = type === "agent" ? "" : type === "image"
         ? `${imageSizeLabel(config.size).replace(/^(\d+)k/i, "$1K")} · ${Math.max(1, Math.min(10, Number(config.count) || 1))} 张`
         : type === "video"
@@ -106,8 +108,12 @@ export function CreateComposer({ type, onTypeChange, prompt, onPromptChange, ref
                     references={references}
                     placeholder={type === "agent" ? "描述你想完成的任务，Agent 会先给出生成卡片，确认后再生成…" : type === "image" ? "描述画面主体、风格、构图、光线和用途，输入 @ 引用参考图…" : type === "video" ? "描述镜头运动、主体动作、场景氛围和画面风格，输入 @ 引用参考图…" : "描述要生成的声音内容、语气和用途，例如温暖自然的中文旁白…"}
                     onChange={onPromptChange}
-                    onSubmit={onGenerate}
+                    onSubmit={() => { if (!disabled) onGenerate(); }}
                 />
+                {offer && <div className="mt-2 px-1 text-xs text-muted-foreground" role="status">
+                    <strong className="text-foreground tabular-nums">{offer.label}</strong>
+                    {offer.total !== null && <span> · 标准价，实际扣费以 ScAI 账户结算为准</span>}
+                </div>}
                 <div className="mt-1.5 flex items-center gap-1.5 sm:flex-wrap sm:gap-2">
                     <Select value={type} onValueChange={(value) => onTypeChange(value as CreateMode)}>
                         <SelectTrigger size="sm" aria-label="创作类型" className="shrink-0 rounded-full sm:hidden"><SelectValue /></SelectTrigger>
