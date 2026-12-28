@@ -19,6 +19,8 @@ const catalogSchema = z.object({
 });
 type Catalog = z.infer<typeof catalogSchema>;
 type Snapshot = { catalog?: Catalog; until: number; failed: boolean };
+const MAX_CATALOG_CACHE_MS = 5 * 60 * 1000;
+const CATALOG_EXPIRY_SAFETY_MS = 5 * 1000;
 const useCatalog = create<Snapshot>(() => ({ until: 0, failed: false }));
 let loading: Promise<void> | undefined;
 
@@ -29,7 +31,8 @@ export function reloadVideoCatalog() {
         .then(async (response) => {
             if (!response.ok) throw new Error();
             const catalog = catalogSchema.parse(await response.json());
-            const until = start + Math.min(60, catalog.expiresAt - catalog.at) * 1000;
+            const availableMs = (catalog.expiresAt - catalog.at) * 1000 - CATALOG_EXPIRY_SAFETY_MS;
+            const until = start + Math.min(MAX_CATALOG_CACHE_MS, availableMs);
             if (until <= Date.now()) throw new Error();
             useCatalog.setState({ catalog, until, failed: false });
         })
