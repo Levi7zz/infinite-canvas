@@ -19,9 +19,11 @@ import { CanvasPromptChipInput } from "./canvas-prompt-chip-input";
 import { CanvasVideoSettingsPopover } from "./canvas-video-settings-popover";
 import { CanvasTextSettingsPopover } from "./canvas-text-settings-popover";
 import { type CanvasGenerationMode, type CanvasNodeData } from "@infinite-canvas/shared/canvas/schema/canvas";
-import type { CanvasNodeContext, ReadonlyCanvasNode } from "@infinite-canvas/plugin-sdk";
+import type { CanvasNodeContext, CanvasPluginHost, ReadonlyCanvasNode } from "@infinite-canvas/plugin-sdk";
 import { canvasApply, nodeGenerate, nodeStop } from "@infinite-canvas/plugin-sdk/builtin";
 import { hostActions } from "@workbench/lib/canvas/host-actions";
+import { executeCommand } from "@workbench/lib/plugins/commands";
+import { workspaceBinding } from "@workbench/lib/plugins/registry";
 import { getPluginErrorMessage, PluginError } from "@infinite-canvas/shared/plugins";
 import { ModelExecutionError } from "@infinite-canvas/shared/model-http";
 import { buildNodeMentionReferences } from "@workbench/lib/canvas/canvas-resource-references";
@@ -33,11 +35,12 @@ export type CanvasNodeGenerationMode = CanvasGenerationMode;
 
 type CanvasNodePromptPanelProps = {
     ctx: CanvasNodeContext;
+    session: CanvasPluginHost["canvas"];
     mode: CanvasNodeGenerationMode;
     onImageSettingsOpenChange?: (open: boolean) => void;
 };
 
-export function CanvasNodePromptPanel({ ctx, mode, onImageSettingsOpenChange }: CanvasNodePromptPanelProps) {
+export function CanvasNodePromptPanel({ ctx, session, mode, onImageSettingsOpenChange }: CanvasNodePromptPanelProps) {
     const { node, isGenerating: isRunning } = ctx;
     const nodes = ctx.getNodes();
     const connectedNodes = ctx.getUpstream();
@@ -82,7 +85,9 @@ export function CanvasNodePromptPanel({ ctx, mode, onImageSettingsOpenChange }: 
     const submit = () => {
         const text = prompt;
         if ((!text && !canUseReferences) || isRunning) return;
-        void ctx.commands.execute(nodeGenerate, { nodeId: node.id, mode, prompt: text }, { scope: ctx.scope }).catch((error) => {
+        // 生成绑定画布会话。面板收起只取消选中，不能中断已经提交并计费的请求。
+        const scope = Object.freeze({ ...workspaceBinding, kind: "project" as const, projectId: session.projectId, signal: session.signal });
+        void executeCommand(nodeGenerate, { nodeId: node.id, mode, prompt: text }, { scope }).catch((error) => {
             if (isNodeGenerationStopped(error)) return;
             if (mode === "video" && error instanceof PluginError && error.code === "PLUGIN_OPERATION_FAILED" && error.cause instanceof ModelExecutionError) {
                 if (!ctx.scope.signal.aborted) toast.error(error.cause.message, workbenchMessageOptions.error);
