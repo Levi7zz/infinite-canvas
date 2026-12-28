@@ -6,7 +6,7 @@ import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@infinite-canvas/plugin-sdk/ui/dialog";
 import { Input } from "@infinite-canvas/plugin-sdk/ui/input";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
-import { SCAI_ENABLED } from "@workbench/constant/scai";
+import { SCAI_CHANNEL_ID, SCAI_ENABLED } from "@workbench/constant/scai";
 import { fetchNewApiLoginStatus, loginNewApi, logoutNewApi, PasskeyVerificationCancelled, provisionCanvasKey, verifyNewApiLogin, verifyNewApiPasskey, type NewApiLoginResult, type NewApiStatus } from "@workbench/services/api/scai-auth";
 import { configureScaiChannel } from "@workbench/services/api/scai-models";
 import { useConfigStore } from "@workbench/stores/use-config-store";
@@ -19,9 +19,7 @@ export function ScaiLoginDialog() {
     const { pathname } = useLocation();
     const open = useConfigStore((state) => state.isScaiLoginOpen);
     const settingsOpen = useConfigStore((state) => state.isConfigOpen);
-    const hasChannel = useConfigStore((state) => state.config.channels.some(
-        (channel) => channel.baseUrl && channel.groups.some((group) => group.apiKey && group.models.length),
-    ));
+    const hasChannel = useConfigStore((state) => state.config.channels.some((channel) => channel.id === SCAI_CHANNEL_ID));
     const prompted = useRef(false);
     useEffect(() => {
         const entry = pathname === "/" || pathname === "/create" || /^\/canvas(?:\/|$)/.test(pathname);

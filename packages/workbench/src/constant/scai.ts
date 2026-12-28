@@ -7,6 +7,8 @@ const proxyPath = (runtime?.NEW_API_PROXY_PATH || import.meta.env?.VITE_NEW_API_
 export const SCAI_PROXY_PATH = /^\/[\w-]+(?:\/[\w-]+)*$/.test(proxyPath) ? proxyPath : "/new-api";
 export const SCAI_ENABLED = globalThis.location?.hostname === "canvas.scai.my" || Boolean(baseUrl);
 export const SCAI_SITE_URL = "https://scai.my";
+export const SCAI_REPOSITORY = "Levi7zz/infinite-canvas";
+export const SCAI_RELEASE_BRANCH = "scai/v1.1.0";
 export const SCAI_CHANNEL_ID = "scai-canvas";
 export const SCAI_GROUP_ID = "scai-canvas-auto";
 export const SCAI_GROUP_NAME = "无限画布";

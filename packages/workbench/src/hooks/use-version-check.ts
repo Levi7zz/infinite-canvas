@@ -4,10 +4,11 @@ import { toast } from "sonner";
 
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
 import { APP_VERSION } from "@workbench/constant/env";
+import { SCAI_RELEASE_BRANCH, SCAI_REPOSITORY } from "@workbench/constant/scai";
 import { parseChangelog, type ReleaseInfo } from "@workbench/lib/release";
 
-const latestVersionUrl = "https://raw.githubusercontent.com/basketikun/infinite-canvas/main/VERSION";
-const latestChangelogUrl = "https://raw.githubusercontent.com/basketikun/infinite-canvas/main/CHANGELOG.md";
+const latestVersionUrl = `https://raw.githubusercontent.com/${SCAI_REPOSITORY}/${SCAI_RELEASE_BRANCH}/VERSION`;
+const latestChangelogUrl = `https://raw.githubusercontent.com/${SCAI_REPOSITORY}/${SCAI_RELEASE_BRANCH}/CHANGELOG.md`;
 
 function readLocalReleases(): ReleaseInfo[] {
     return __APP_RELEASES__ || [];
