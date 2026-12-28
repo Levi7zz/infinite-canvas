@@ -4,11 +4,12 @@ import { toast } from "sonner";
 
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
 import { APP_VERSION } from "@workbench/constant/env";
-import { SCAI_RELEASE_BRANCH, SCAI_REPOSITORY } from "@workbench/constant/scai";
+import { CANVAS_RELEASE_BRANCH, CANVAS_RELEASE_REPOSITORY, SCAI_RELEASE_BRANCH, SCAI_REPOSITORY } from "@workbench/constant/scai";
 import { parseChangelog, type ReleaseInfo } from "@workbench/lib/release";
 
+// 版本号跟随 ScAI 发布分支；更新内容保持官方画布项目的日志，避免把定制部署说明混入版本记录。
 const latestVersionUrl = `https://raw.githubusercontent.com/${SCAI_REPOSITORY}/${SCAI_RELEASE_BRANCH}/VERSION`;
-const latestChangelogUrl = `https://raw.githubusercontent.com/${SCAI_REPOSITORY}/${SCAI_RELEASE_BRANCH}/CHANGELOG.md`;
+const latestChangelogUrl = `https://raw.githubusercontent.com/${CANVAS_RELEASE_REPOSITORY}/${CANVAS_RELEASE_BRANCH}/CHANGELOG.md`;
 
 function readLocalReleases(): ReleaseInfo[] {
     return __APP_RELEASES__ || [];

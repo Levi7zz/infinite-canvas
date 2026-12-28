@@ -9,6 +9,8 @@ export const SCAI_ENABLED = globalThis.location?.hostname === "canvas.scai.my" |
 export const SCAI_SITE_URL = "https://scai.my";
 export const SCAI_REPOSITORY = "Levi7zz/infinite-canvas";
 export const SCAI_RELEASE_BRANCH = "scai/v1.1.0";
+export const CANVAS_RELEASE_REPOSITORY = "basketikun/infinite-canvas";
+export const CANVAS_RELEASE_BRANCH = "main";
 export const SCAI_CHANNEL_ID = "scai-canvas";
 export const SCAI_GROUP_ID = "scai-canvas-auto";
 export const SCAI_GROUP_NAME = "无限画布";
