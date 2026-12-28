@@ -35,7 +35,7 @@ async function listScaiModels(channel: ModelChannel, group: ModelGroup, signal?:
         const upstreamGroups = entry?.enable_groups ?? [];
         const endpoints = entry?.supported_endpoint_types ?? [];
         const recognizedName = name.replace(/^\[(?:秒|次)\]/, "");
-        const capability = /^(?:magi-2(?:-[abc])?$|seedance-2-|wan3\.0-video(?:-|$)|minimax-h3(?:-|$))/i.test(recognizedName) || /grok.*video/i.test(recognizedName) || endpoints.includes("openai-video") ? "video"
+        const capability = /^\[(?:秒|次)\]/.test(name) || /^(?:magi-2(?:-[abc])?$|seedance-2-|wan3\.0-video(?:-|$)|minimax-h3(?:-|$))/i.test(recognizedName) || /grok.*video/i.test(recognizedName) || endpoints.includes("openai-video") ? "video"
             : /grok.*image/i.test(recognizedName) || endpoints.includes("image-generation") ? "image"
             : upstreamGroups.some((item) => SCAI_VIDEO_GROUP.test(item)) ? "video"
             : upstreamGroups.some((item) => SCAI_IMAGE_GROUP.test(item)) ? "image"
@@ -48,6 +48,19 @@ async function listScaiModels(channel: ModelChannel, group: ModelGroup, signal?:
             : capability === "image" && /^imagen(?:[-/]|$)/i.test(recognizedName) ? "gemini-image" : script;
         return [{ name, capability, scriptId }];
     });
+}
+
+function selectScaiDefaultModels(models: ChannelModel[]) {
+    for (const [capability, key] of [["image", "imageModel"], ["video", "videoModel"]] as const) {
+        const state = useConfigStore.getState();
+        const currentModel = state.config[key];
+        if (modelCapabilityOf(state.config, currentModel) === capability && state.isAiConfigReady(state.config, currentModel)) continue;
+        const defaultModel = models
+            .filter((model) => model.capability === capability)
+            .map((model) => encodeGroupModel(SCAI_GROUP_ID, model.name))
+            .find((value) => state.isAiConfigReady(state.config, value));
+        if (defaultModel) state.updateConfig(key, defaultModel);
+    }
 }
 
 function selectScaiChannel() {
@@ -67,16 +80,8 @@ export async function configureScaiChannel(apiKey: string) {
     const all = useConfigStore.getState().config.channels;
     channel.groups = [{ ...group, models }, ...(current?.groups.filter((item) => item.id !== group.id) ?? [])];
     await updateChannels([...all.filter((item) => item.id !== channel.id), channel]);
+    selectScaiDefaultModels(models);
     const state = useConfigStore.getState();
-    for (const [capability, key] of [["image", "imageModel"], ["video", "videoModel"]] as const) {
-        const currentModel = state.config[key];
-        if (modelCapabilityOf(state.config, currentModel) === capability && state.isAiConfigReady(state.config, currentModel)) continue;
-        const defaultModel = models
-            .filter((model) => model.capability === capability)
-            .map((model) => encodeGroupModel(group.id, model.name))
-            .find((value) => state.isAiConfigReady(state.config, value));
-        if (defaultModel) state.updateConfig(key, defaultModel);
-    }
     if (state.isConfigOpen) {
         useConfigStore.setState({ configSelection: { tab: "builtin:channels", channelId: channel.id, groupId: group.id } });
     }
@@ -97,5 +102,6 @@ export async function refreshScaiModels(signal: AbortSignal) {
     const updatedModels = models.map((model) => retainScaiModelSettings(model, overrides.get(model.name)));
     const next = { ...latest, groups: latest.groups.map((item) => item === latestGroup ? { ...item, models: updatedModels } : item) };
     await updateChannels(all.map((item) => item === latest ? next : item));
+    selectScaiDefaultModels(updatedModels);
     return models.length;
 }
